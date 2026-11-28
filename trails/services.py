@@ -3,10 +3,12 @@
 As views só recebem a requisição e devolvem a resposta; tudo o que é regra
 (vagas, datas, quem pode o quê) fica aqui, para ser fácil de testar e reaproveitar.
 """
+import math
+
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Enrollment, Trail
+from .models import Enrollment, TrackRecord, Trail
 
 
 class BusinessRuleError(Exception):
@@ -68,3 +70,51 @@ def cancel_enrollment(trail, user):
     enrollment.cancelled_at = timezone.now()
     enrollment.save(update_fields=['status', 'cancelled_at'])
     return enrollment
+
+
+# ---------------------------------------------------------------------------
+# Trajetos (GPS)
+# ---------------------------------------------------------------------------
+
+EARTH_RADIUS_KM = 6371.0088
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    """Distância em linha reta entre dois pontos na superfície da Terra."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlmb = math.radians(lng2 - lng1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlmb / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+def path_distance_km(points):
+    return sum(
+        haversine_km(a['lat'], a['lng'], b['lat'], b['lng'])
+        for a, b in zip(points, points[1:])
+    )
+
+
+def create_track(trail, user, points):
+    """Registra o trajeto. Só inscritos ativos ou o criador da trilha podem registrar."""
+    if not is_enrolled(trail, user) and trail.created_by_id != user.id:
+        raise BusinessRuleError(
+            'Só participantes inscritos podem registrar trajeto.', status_code=403
+        )
+
+    timestamps = [p['timestamp'] for p in points if p.get('timestamp')]
+    return TrackRecord.objects.create(
+        trail=trail,
+        user=user,
+        points=[
+            {
+                'lat': p['lat'],
+                'lng': p['lng'],
+                'timestamp': p['timestamp'].isoformat() if p.get('timestamp') else None,
+            }
+            for p in points
+        ],
+        distance_km=round(path_distance_km(points), 3),
+        started_at=min(timestamps) if timestamps else None,
+        finished_at=max(timestamps) if timestamps else None,
+    )

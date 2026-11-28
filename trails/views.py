@@ -10,6 +10,7 @@ from . import services
 from .models import Enrollment, Trail
 from .serializers import (
     EnrollmentSerializer,
+    TrackRecordSerializer,
     TrailDetailSerializer,
     TrailSerializer,
 )
@@ -105,3 +106,33 @@ class TrailEnrollView(APIView):
         except services.BusinessRuleError as exc:
             return _error(exc)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TrailTrackListCreateView(generics.ListCreateAPIView):
+    """
+    GET  /trails/:id/tracks -> trajetos do usuário logado nesta trilha
+    POST /trails/:id/tracks -> registra um trajeto (lista de pontos GPS)
+
+    Trajeto GPS é dado pessoal (localização): cada usuário só vê os próprios.
+    """
+
+    serializer_class = TrackRecordSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_trail(self):
+        return get_object_or_404(Trail, pk=self.kwargs['pk'])
+
+    def get_queryset(self):
+        return self.get_trail().tracks.filter(user=self.request.user).select_related('user')
+
+    def create(self, request, *args, **kwargs):
+        trail = self.get_trail()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            track = services.create_track(
+                trail, request.user, serializer.validated_data['points']
+            )
+        except services.BusinessRuleError as exc:
+            return _error(exc)
+        return Response(self.get_serializer(track).data, status=status.HTTP_201_CREATED)

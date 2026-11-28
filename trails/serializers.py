@@ -2,7 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from . import services
-from .models import Enrollment, Trail
+from .models import Enrollment, TrackRecord, Trail
 
 
 class TrailSerializer(serializers.ModelSerializer):
@@ -88,3 +88,36 @@ class EnrollmentSerializer(serializers.ModelSerializer):
         model = Enrollment
         fields = ['id', 'trail', 'user', 'status', 'enrolled_at', 'cancelled_at']
         read_only_fields = fields
+
+
+class TrackPointSerializer(serializers.Serializer):
+    lat = serializers.FloatField(min_value=-90, max_value=90)
+    lng = serializers.FloatField(min_value=-180, max_value=180)
+    timestamp = serializers.DateTimeField(required=False)
+
+
+class TrackRecordSerializer(serializers.ModelSerializer):
+    points = TrackPointSerializer(many=True)
+    user = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TrackRecord
+        fields = [
+            'id', 'trail', 'user', 'points', 'distance_km',
+            'started_at', 'finished_at', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'trail', 'user', 'distance_km', 'started_at', 'finished_at', 'created_at',
+        ]
+
+    MAX_POINTS = 10_000
+
+    def get_user(self, obj):
+        return {'id': obj.user_id, 'username': obj.user.username}
+
+    def validate_points(self, value):
+        if len(value) < 2:
+            raise serializers.ValidationError('Envie pelo menos 2 pontos.')
+        if len(value) > self.MAX_POINTS:
+            raise serializers.ValidationError(f'Máximo de {self.MAX_POINTS} pontos por trajeto.')
+        return value
