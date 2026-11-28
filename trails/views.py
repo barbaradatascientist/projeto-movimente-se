@@ -1,13 +1,22 @@
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics
+from rest_framework import generics, permissions, status
 from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from . import services
 from .models import Enrollment, Trail
 from .serializers import (
+    EnrollmentSerializer,
     TrailDetailSerializer,
     TrailSerializer,
 )
+
+
+def _error(exc: services.BusinessRuleError):
+    return Response({'detail': exc.message}, status=exc.status_code)
 
 
 class TrailListCreateView(generics.ListCreateAPIView):
@@ -71,3 +80,28 @@ class TrailDetailView(generics.RetrieveAPIView):
 
     queryset = Trail.objects.select_related('created_by')
     serializer_class = TrailDetailSerializer
+
+
+class TrailEnrollView(APIView):
+    """
+    POST   /trails/:id/enroll -> inscreve o usuário logado
+    DELETE /trails/:id/enroll -> cancela a inscrição do usuário logado
+    """
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        trail = get_object_or_404(Trail, pk=pk)
+        try:
+            enrollment = services.enroll(trail, request.user)
+        except services.BusinessRuleError as exc:
+            return _error(exc)
+        return Response(EnrollmentSerializer(enrollment).data, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, pk):
+        trail = get_object_or_404(Trail, pk=pk)
+        try:
+            services.cancel_enrollment(trail, request.user)
+        except services.BusinessRuleError as exc:
+            return _error(exc)
+        return Response(status=status.HTTP_204_NO_CONTENT)

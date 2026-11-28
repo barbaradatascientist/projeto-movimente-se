@@ -81,3 +81,10 @@ class TrailDetailSerializer(TrailSerializer):
     def get_is_enrolled(self, obj):
         request = self.context.get('request')
         return services.is_enrolled(obj, getattr(request, 'user', None))
+
+
+class EnrollmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Enrollment
+        fields = ['id', 'trail', 'user', 'status', 'enrolled_at', 'cancelled_at']
+        read_only_fields = fields
