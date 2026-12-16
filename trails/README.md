@@ -16,7 +16,7 @@ python manage.py createsuperuser  # para ter um usuário e testar logado
 python manage.py runserver
 ```
 
-A API fica em `http://localhost:8000/trails`. Abrindo essa URL no navegador
+A API fica em `http://localhost:8000/api/trails`. Abrindo essa URL no navegador
 aparece a interface navegável do DRF, onde dá para testar as rotas
 (faça login pelo `/admin` antes para testar as rotas que exigem autenticação).
 
@@ -104,7 +104,10 @@ trilhas que ainda vão acontecer, ordenadas pela data.
 | `city` | `Ouro Preto` | Cidade exata (sem diferenciar maiúsculas) |
 | `state` | `MG` | UF exata |
 | `search` | `pico` | Busca no nome e na descrição |
-| `include_past` | `true` | Inclui trilhas que já aconteceram |
+| `activity_type` | `corrida` ou `trilha,caminhada` | Filtra por um ou mais tipos de atividade (slugs de `GET /activity-types`). Valor desconhecido → `400` |
+| `include_past` | `true` | Inclui atividades que já aconteceram, foram realizadas ou canceladas (por padrão só aparecem as ativas e futuras) |
+
+Todos os filtros se combinam. O tipo é obrigatório ao criar uma atividade (`activity_type`; para "Outros" informe também `custom_type_name`). Opções reais para montar filtros: `GET /trails/filter-options`.
 
 Exemplo: `GET /trails?difficulty=dificil&state=MG`
 
@@ -179,3 +182,11 @@ dado pessoal, então ninguém vê o trajeto de outra pessoa.
 - Editar e excluir trilha (só o criador).
 - Filtro por raio de distância a partir da localização do usuário.
 - Trocar autenticação por JWT quando o módulo `users` estiver pronto.
+
+---
+
+> **Atualização:** todas as rotas acima agora ficam sob o prefixo `/api/` (ex.: `/api/trails`).
+> Autenticação por sessão (`/api/auth/*`, app `users`). Novidades: `PATCH`/`DELETE /api/trails/:id`
+> (só o guia), `GET /api/me/trails`, `GET /api/me/enrollments`. A lista `participants` só é
+> devolvida ao guia da trilha, e usuários são identificados por `name` (nunca pelo e-mail).
+> Detalhes em `docs/DOCUMENTACAO.md`.

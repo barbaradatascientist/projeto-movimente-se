@@ -9,18 +9,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-    <!-- Importando o seu CSS Modular -->
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 
-<body data-theme="home">
+<!-- is-guest: usuário ainda não logou (fundo azul em tela cheia, sem barra de navegação) -->
+<body data-theme="home" class="is-guest">
 
     <main id="app">
-        <!-- ==============================
-             PAGES (Páginas da Aplicação)
-             ============================== -->
-
         <!-- PAGE: WELCOME -->
         <section id="page-welcome" class="page active">
             <h1>Movimente-se</h1>
@@ -38,100 +33,181 @@
                     <div class="auth-tab" onclick="switchAuthTab('register')">Cadastrar</div>
                 </div>
 
-                <div id="form-login" class="auth-form active">
+                <form id="form-login" class="auth-form active" onsubmit="return submitLogin(event)">
                     <div class="input-group">
-                        <label>Email</label>
-                        <input type="email" placeholder="seu@email.com">
+                        <label for="login-email">Email</label>
+                        <input id="login-email" type="email" placeholder="seu@email.com" required>
                     </div>
                     <div class="input-group">
-                        <label>Senha</label>
-                        <input type="password" placeholder="••••••••">
+                        <label for="login-password">Senha</label>
+                        <input id="login-password" type="password" placeholder="••••••••" required>
                     </div>
-                    <span class="forgot-pw" onclick="alert('Link de recuperação enviado para o email!')">Esqueci minha
-                        senha</span>
-                    <button class="btn btn-primary" onclick="loginSuccess()">Entrar</button>
-                </div>
+                    <p class="form-error" id="login-error" role="alert"></p>
+                    <button class="btn btn-primary" type="submit">Entrar</button>
+                </form>
 
-                <div id="form-register" class="auth-form">
+                <form id="form-register" class="auth-form" onsubmit="return submitRegister(event)">
                     <div class="input-group">
-                        <label>Nome Completo</label>
-                        <input type="text" placeholder="Seu nome">
+                        <label for="register-name">Nome Completo</label>
+                        <input id="register-name" type="text" placeholder="Seu nome" required>
                     </div>
-                    <div class="input-group"><label>Email</label><input type="email"></div>
-                    <div class="input-group"><label>Senha</label><input type="password"></div>
-                    <button class="btn btn-primary" onclick="loginSuccess()">Criar Conta</button>
-                </div>
+                    <div class="input-group">
+                        <label for="register-email">Email</label>
+                        <input id="register-email" type="email" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="register-password">Senha</label>
+                        <input id="register-password" type="password" minlength="8" required>
+                    </div>
+                    <p class="form-error" id="register-error" role="alert"></p>
+                    <button class="btn btn-primary" type="submit">Criar Conta</button>
+                </form>
             </div>
         </section>
 
-        <!-- PAGE: HOME -->
+        <!-- PAGE: HOME (Explorar) -->
         <section id="page-home" class="page">
             <header class="page-header">
-                <h2 class="page-title"><i class="fas fa-mountain"></i> Explorar Trilhas</h2>
-                <i class="fas fa-search" style="color: var(--neutral-gray); font-size: 1.2rem; cursor: pointer;"></i>
-            </header>
-
-            <div class="card-grid">
-                <!-- Componente: Activity Card -->
-                <div class="activity-card"
-                    onclick="openDetails('Trilha Pico da Bandeira', 'Trekking intenso de 2 dias...', 'Marcos Guia', true)">
-                    <img src="https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=600&q=80"
-                        alt="Trilha" class="card-img">
-                    <div class="card-content">
-                        <h3 class="card-title">Trilha Pico da Bandeira</h3>
-                        <div class="card-meta"><span>📍 Alto Caparaó, MG</span> <span>🥾 14 km</span></div>
-                        <div class="guide-info">
-                            <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80"
-                                class="guide-avatar">
-                            <div><span style="font-size: 0.9rem; font-weight: 500;">Marcos Guia</span><span
-                                    class="badge">Comunidade Ativa</span></div>
-                        </div>
-                        <div class="stars"><i class="fas fa-star"></i><i class="fas fa-star"></i><i
-                                class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i> (120)
-                        </div>
-                    </div>
+                <h2 class="page-title"><i class="fas fa-mountain"></i> Explorar</h2>
+                <div class="header-actions">
+                    <i class="fas fa-search icon-btn" id="search-toggle" title="Buscar"></i>
+                    <button class="btn btn-primary btn-sm" type="button" onclick="openCreateModal()">
+                        <i class="fas fa-plus"></i> Nova atividade
+                    </button>
                 </div>
+            </header>
+            <div id="search-bar" class="input-group" style="display:none;">
+                <input id="search-input" type="search" placeholder="Buscar por nome, cidade ou estado (ex.: MG)">
             </div>
+            <div id="filters" class="filters">
+                <select id="filter-state" aria-label="Filtrar por estado"><option value="">Todos os estados</option></select>
+                <select id="filter-city" aria-label="Filtrar por cidade"><option value="">Todas as cidades</option></select>
+                <select id="filter-type" aria-label="Filtrar por tipo de atividade"><option value="">Todos os tipos</option></select>
+                <button id="filter-clear" class="btn btn-outline btn-sm" type="button">Limpar filtros</button>
+            </div>
+            <div id="trail-list" class="card-grid"></div>
         </section>
 
-        <!-- PAGE: COMMUNITY -->
+        <!-- PAGE: COMUNIDADES (lista) -->
         <section id="page-community" class="page">
             <header class="page-header">
-                <h2 class="page-title"><i class="fas fa-users"></i> Comunidade</h2>
+                <h2 class="page-title"><i class="fas fa-users"></i> Comunidades</h2>
+                <button class="btn btn-primary btn-sm" type="button" onclick="openCommunityModal()">
+                    <i class="fas fa-plus"></i> Criar comunidade
+                </button>
             </header>
-            <div class="post-card">
-                <div class="post-header">
-                    <div class="guide-avatar" style="background-color: var(--moss-green)"></div>
-                    <div>
-                        <div style="font-weight: 600;">Grupo Trilheiros SP</div>
-                        <div style="font-size: 0.8rem; color: var(--neutral-gray);">Lucas postou há 2h</div>
-                    </div>
+            <div class="segmented">
+                <button type="button" class="seg active" id="seg-mine" onclick="setCommunityTab('mine')">Minhas</button>
+                <button type="button" class="seg" id="seg-discover" onclick="setCommunityTab('discover')">Descobrir</button>
+            </div>
+            <div class="input-group">
+                <input id="community-search" type="search" placeholder="Pesquisar comunidades por nome ou descrição">
+            </div>
+            <div id="community-list" class="card-grid"></div>
+            <button id="community-more" class="btn btn-outline" type="button" style="display:none;margin-top:16px;">Ver
+                mais</button>
+        </section>
+
+        <!-- SUB-PAGE: COMUNIDADE (detalhe / feed) -->
+        <section id="page-community-detail" class="page">
+            <header class="page-header">
+                <div class="page-title"><i class="fas fa-arrow-left action-link" onclick="navigate('community')"
+                        style="font-size: 1.2rem;"></i> <span id="cd-title-bar">Comunidade</span></div>
+            </header>
+            <div id="cd-header" class="community-hero"></div>
+            <div id="cd-locked" class="empty-state" style="display:none;">Entre na comunidade para ver publicações,
+                desafios e integrantes.</div>
+            <div id="cd-body" style="display:none;">
+                <div class="segmented">
+                    <button type="button" class="seg active" data-section="feed" onclick="setCommunitySection('feed')">Feed</button>
+                    <button type="button" class="seg" data-section="challenges" onclick="setCommunitySection('challenges')">Desafios</button>
+                    <button type="button" class="seg" data-section="members" onclick="setCommunitySection('members')">Integrantes</button>
                 </div>
-                <p>Treino finalizado! A subida foi dura mas a vista compensou demais.</p>
-                <div class="strava-mock">
-                    <i class="fab fa-strava"></i>
-                    <div>
-                        <div style="font-weight: 600; font-size: 0.9rem;">Corrida Matinal</div>
-                        <div style="font-size: 0.8rem;">Distância: 8.5km</div>
+                <div id="cd-feed">
+                    <form id="post-form" class="composer" onsubmit="return submitPost(event)">
+                        <textarea id="post-text" rows="2" maxlength="2000"
+                            placeholder="Compartilhe uma experiência com a comunidade..."></textarea>
+                        <div id="post-challenge-box" class="challenge-chip-box" style="display:none;">
+                            <div class="tag-row"><span id="post-challenge-chip" class="badge badge-challenge"></span>
+                                <button id="post-challenge-cancel" class="link-btn" type="button">remover desafio</button></div>
+                            <label for="post-challenge-value" class="muted small" id="post-challenge-label"></label>
+                            <input id="post-challenge-value" type="number" min="0.01" step="0.01" inputmode="decimal">
+                        </div>
+                        <div id="post-tags-box" class="tags-box" style="display:none;">
+                            <span class="muted small">Marcar amigos:</span>
+                            <div id="post-tags-options" class="chip-options"></div>
+                        </div>
+                        <div class="composer-row">
+                            <button id="post-tag-toggle" class="file-btn" type="button"><i class="fas fa-user-tag"></i> Marcar amigos</button>
+                            <label class="file-btn"><i class="fas fa-image"></i> Foto
+                                <input id="post-image" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+                            <span id="post-image-name" class="muted"></span>
+                            <button class="btn btn-primary btn-sm" type="submit">Publicar</button>
+                        </div>
+                        <p class="form-error" id="post-error" role="alert"></p>
+                    </form>
+                    <div id="post-list"></div>
+                    <button id="post-more" class="btn btn-outline" type="button" style="display:none;margin-top:12px;">Ver
+                        publicações anteriores</button>
+                </div>
+                <div id="cd-challenges" style="display:none;">
+                    <div class="btn-row wrap" style="margin-bottom:16px;">
+                        <button id="challenge-new" class="btn btn-primary" type="button" onclick="openChallengeModal()"
+                            style="display:none;"><i class="fas fa-plus"></i> Novo desafio</button>
+                        <button id="challenge-suggest" class="btn btn-outline" type="button" onclick="openChallengeModal(null, true)"
+                            style="display:none;"><i class="fas fa-lightbulb"></i> Sugerir desafio</button>
                     </div>
+                    <div id="suggestion-box"></div>
+                    <div id="challenge-list" class="card-grid"></div>
+                </div>
+                <div id="cd-members" style="display:none;">
+                    <div id="member-list" class="member-list"></div>
                 </div>
             </div>
         </section>
 
-        <!-- PAGE: CHAT -->
+        <!-- PAGE: CHAT (lista de conversas) -->
         <section id="page-chat" class="page">
             <header class="page-header">
                 <h2 class="page-title"><i class="fas fa-comments"></i> Mensagens</h2>
             </header>
-            <div class="chat-list">
-                <div class="chat-item">
-                    <div class="chat-avatar" style="background: var(--moss-green);"><i class="fas fa-users"></i></div>
-                    <div class="chat-info">
-                        <div class="chat-name">Expedição Caparaó</div>
-                        <div class="chat-msg">Marcos: Lembrem de levar lanterna!</div>
-                    </div>
-                </div>
+            <div class="segmented">
+                <button type="button" class="seg active" data-chat-tab="conversations" onclick="setChatTab('conversations')">Conversas</button>
+                <button type="button" class="seg" data-chat-tab="activities" onclick="setChatTab('activities')">Atividades</button>
+                <button type="button" class="seg" data-chat-tab="friends" onclick="setChatTab('friends')">Amigos</button>
             </div>
+            <div id="chat-list" class="chat-list"></div>
+            <div id="chat-activities" class="chat-list" style="display:none;"></div>
+            <div id="chat-friends" style="display:none;">
+                <div class="input-group">
+                    <input id="friend-search" type="search" placeholder="Buscar pessoas por nome ou e-mail completo"
+                        autocomplete="off">
+                </div>
+                <div id="friend-results"></div>
+                <h4 class="section-title">Solicitações recebidas</h4>
+                <div id="friend-requests"></div>
+                <h4 class="section-title">Solicitações enviadas</h4>
+                <div id="friend-sent"></div>
+                <h4 class="section-title">Meus amigos</h4>
+                <div id="friend-list" class="member-list"></div>
+            </div>
+        </section>
+
+        <!-- SUB-PAGE: CONVERSA -->
+        <section id="page-chat-room" class="page">
+            <header class="page-header">
+                <div class="page-title"><i class="fas fa-arrow-left action-link" onclick="navigate('chat', 'chat')"
+                        style="font-size: 1.2rem;"></i>
+                    <span id="room-avatar"></span> <span id="room-name"></span></div>
+                <button id="room-info" class="btn btn-outline btn-sm" type="button" style="display:none;">Ver atividade</button>
+            </header>
+            <div id="room-banner" class="room-banner" style="display:none;"></div>
+            <div id="room-messages" class="room-messages"></div>
+            <form id="room-form" class="room-form" onsubmit="return submitMessage(event)">
+                <input id="room-input" type="text" maxlength="1000" placeholder="Digite uma mensagem..." autocomplete="off">
+                <button class="btn btn-primary" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button>
+            </form>
+            <p class="form-error" id="room-error" role="alert"></p>
         </section>
 
         <!-- PAGE: SUBSCRIBED -->
@@ -139,35 +215,37 @@
             <header class="page-header">
                 <h2 class="page-title"><i class="fas fa-calendar-check"></i> Próximas Atividades</h2>
             </header>
-            <div class="card-grid">
-                <div class="activity-card">
-                    <div class="card-content">
-                        <span class="badge"
-                            style="background: var(--earth-brown); color: white; margin-bottom: 10px; display: inline-block;">Neste
-                            Sábado</span>
-                        <h3 class="card-title">Caminhada Ecológica</h3>
-                        <div class="card-meta"><span>18 de Out. às 08:00</span></div>
-                        <button class="btn btn-outline" style="margin-top: 15px; border-color: #ff4757; color: #ff4757;"
-                            onclick="alert('Inscrição cancelada')">Cancelar</button>
-                    </div>
-                </div>
-            </div>
+            <div id="subscribed-list" class="card-grid"></div>
         </section>
 
         <!-- PAGE: PROFILE -->
         <section id="page-profile" class="page">
-            <div class="profile-header">
-                <div class="profile-avatar"></div>
-                <h2>João Aventureiro</h2>
+            <div class="profile-card">
+                <div class="profile-photo">
+                    <div id="profile-avatar" class="avatar avatar-xl"></div>
+                    <label class="photo-edit" title="Alterar foto">
+                        <i class="fas fa-camera"></i>
+                        <input id="avatar-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                    </label>
+                </div>
+                <h2 id="profile-name"></h2>
+                <p id="profile-email" class="muted"></p>
+                <button id="avatar-remove" class="link-btn" type="button" style="display:none;">Remover foto</button>
+                <p class="form-error" id="avatar-error" role="alert"></p>
             </div>
-            <div class="profile-actions">
-                <button class="btn btn-outline" onclick="navigateSubPage('history')"><i class="fas fa-history"></i> Meu
-                    Histórico</button>
-                <button class="btn btn-primary" style="background: var(--earth-brown);"
-                    onclick="navigateSubPage('guide-dash')"><i class="fas fa-map-marked-alt"></i> Painel do
-                    Guia</button>
-                <button class="btn btn-outline" style="border-color: #ff4757; color: #ff4757;" onclick="logout()"><i
-                        class="fas fa-sign-out-alt"></i> Sair</button>
+            <div class="profile-section">
+                <h3>Amigos <span id="profile-friend-count" class="muted small"></span></h3>
+                <div id="profile-friends" class="member-list"></div>
+                <button class="btn btn-outline btn-sm" type="button" onclick="openFriendsTab()">
+                    <i class="fas fa-user-plus"></i> Encontrar pessoas</button>
+            </div>
+            <div class="profile-menu">
+                <button class="menu-item" type="button" onclick="openHistory()">
+                    <i class="fas fa-history"></i><span>Meu histórico</span><i class="fas fa-chevron-right"></i></button>
+                <button class="menu-item" type="button" onclick="openGuideDash()">
+                    <i class="fas fa-map-marked-alt"></i><span>Painel do guia</span><i class="fas fa-chevron-right"></i></button>
+                <button class="menu-item danger" type="button" onclick="logout()">
+                    <i class="fas fa-sign-out-alt"></i><span>Sair</span></button>
             </div>
         </section>
 
@@ -177,11 +255,10 @@
                 <div class="page-title"><i class="fas fa-arrow-left action-link" onclick="navigate('profile')"
                         style="font-size: 1.2rem;"></i> Painel do Guia</div>
             </header>
-            <button class="btn btn-primary"
-                onclick="document.getElementById('modal-create-event').classList.add('active')"
-                style="margin-bottom: 20px;">
+            <button class="btn btn-primary" onclick="openCreateModal()" style="margin-bottom: 20px;">
                 <i class="fas fa-plus"></i> Criar Novo Exercício
             </button>
+            <div id="guide-list" class="card-grid"></div>
         </section>
 
         <!-- SUB-PAGE: HISTORY -->
@@ -190,20 +267,16 @@
                 <div class="page-title"><i class="fas fa-arrow-left action-link" onclick="navigate('profile')"
                         style="font-size: 1.2rem;"></i> Histórico</div>
             </header>
+            <div id="history-list" class="card-grid"></div>
         </section>
-
     </main>
-
-    <!-- ==============================
-         COMPONENTS (Reutilizáveis)
-         ============================== -->
 
     <!-- COMPONENT: BOTTOM NAV -->
     <nav id="main-nav" class="bottom-nav">
         <a href="#" class="nav-item active" data-target="home" data-theme="home"><i
                 class="fas fa-compass"></i><span>Explorar</span></a>
         <a href="#" class="nav-item" data-target="community" data-theme="community"><i
-                class="fas fa-users"></i><span>Comunidade</span></a>
+                class="fas fa-users"></i><span>Comunidades</span></a>
         <a href="#" class="nav-item" data-target="chat" data-theme="chat"><i
                 class="fas fa-comment-dots"></i><span>Chat</span></a>
         <a href="#" class="nav-item" data-target="subscribed" data-theme="subscribed"><i
@@ -212,37 +285,195 @@
                 class="fas fa-user"></i><span>Perfil</span></a>
     </nav>
 
-    <!-- COMPONENT: MODAL DETALHES -->
+    <!-- MODAL: DETALHES DA ATIVIDADE -->
     <div id="modal-details" class="modal-overlay">
         <div class="modal-content">
             <i class="fas fa-times close-modal" onclick="closeModal('modal-details')"></i>
-            <h2 id="detail-title" style="margin-bottom: 15px; margin-top: 10px;">Título</h2>
-            <div class="guide-info">
-                <div><span id="detail-guide" style="font-weight: 600;">Guia</span> <span id="detail-badge" class="badge"
-                        style="display:none;">Comunidade Ativa</span></div>
+            <h2 id="detail-title" style="margin-bottom: 15px; margin-top: 10px;"></h2>
+            <div class="guide-info"><span id="detail-guide-avatar"></span><span id="detail-guide" style="font-weight: 600;"></span></div>
+            <div id="detail-tags" class="tag-row"></div>
+            <p id="detail-status" class="detail-status" style="display:none;"></p>
+            <p id="detail-meta" class="detail-meta"></p>
+            <p id="detail-desc"></p>
+            <div id="detail-participants"></div>
+            <p class="form-error" id="detail-error" role="alert"></p>
+            <!-- Ações: mesmo espaçamento entre todos os grupos (gap do .detail-actions) -->
+            <div class="detail-actions">
+                <button id="detail-action" class="btn btn-primary" type="button"></button>
+                <div id="detail-extra" class="action-grid">
+                    <button id="detail-chat" class="btn btn-outline" type="button" style="display:none;">
+                        <i class="fas fa-comments"></i> Chat da atividade</button>
+                    <button id="detail-invite" class="btn btn-outline" type="button" style="display:none;">
+                        <i class="fas fa-user-plus"></i> Convidar amigos</button>
+                </div>
+                <!-- Somente para o criador da atividade -->
+                <div id="detail-owner" class="action-grid owner-actions" style="display:none;">
+                    <button id="detail-edit" class="btn btn-outline" type="button">Editar</button>
+                    <button id="detail-complete" class="btn btn-outline" type="button">Marcar como realizada</button>
+                    <button id="detail-cancel" class="btn btn-outline btn-danger" type="button">Cancelar atividade</button>
+                    <button id="detail-delete" class="btn btn-outline btn-danger" type="button">Excluir</button>
+                </div>
             </div>
-            <p id="detail-desc">Descrição do exercício aqui...</p>
-            <button class="btn btn-primary"
-                onclick="alert('Inscrição confirmada!'); closeModal('modal-details');">Participar
-                (Inscrever-se)</button>
         </div>
     </div>
 
-    <!-- COMPONENT: MODAL CRIAR EVENTO -->
+    <!-- MODAL: CRIAR / EDITAR ATIVIDADE -->
     <div id="modal-create-event" class="modal-overlay">
-        <div class="modal-content">
+        <form class="modal-content" onsubmit="return submitCreate(event)">
             <i class="fas fa-times close-modal" onclick="closeModal('modal-create-event')"></i>
-            <h2 style="margin-bottom: 20px;">Publicar Exercício</h2>
-            <div class="input-group"><label>Título</label><input type="text"></div>
-            <button class="btn btn-primary"
-                onclick="alert('Publicado!'); closeModal('modal-create-event');">Publicar</button>
+            <h2 id="ev-heading" style="margin-bottom: 20px;">Publicar Exercício</h2>
+            <div class="input-group"><label for="ev-name">Título</label>
+                <input id="ev-name" type="text" maxlength="120" required></div>
+            <div class="input-group"><label for="ev-desc">Descrição</label>
+                <textarea id="ev-desc" rows="3"></textarea></div>
+            <div class="input-group"><label for="ev-type">Tipo de atividade</label>
+                <select id="ev-type" required></select></div>
+            <div class="input-group" id="ev-custom-group" style="display:none;"><label for="ev-custom">Qual atividade?</label>
+                <input id="ev-custom" type="text" maxlength="60" placeholder="Ex.: Slackline"></div>
+            <div class="input-group"><label for="ev-visibility">Quem pode participar</label>
+                <select id="ev-visibility">
+                    <option value="publica">Atividade pública (todos os usuários)</option>
+                    <option value="comunidade">Exclusiva de uma comunidade</option>
+                </select></div>
+            <div class="input-group" id="ev-community-group" style="display:none;"><label for="ev-community">Comunidade</label>
+                <select id="ev-community"></select>
+                <p class="muted" id="ev-community-hint" style="margin-top:6px;"></p></div>
+            <div class="input-group"><label for="ev-difficulty">Dificuldade</label>
+                <select id="ev-difficulty" required>
+                    <option value="facil">Fácil</option>
+                    <option value="moderada">Moderada</option>
+                    <option value="dificil">Difícil</option>
+                </select></div>
+            <div class="input-group"><label for="ev-city">Cidade</label>
+                <input id="ev-city" type="text" maxlength="100" required></div>
+            <div class="input-group"><label for="ev-state">Estado (UF)</label>
+                <input id="ev-state" type="text" maxlength="2" placeholder="MG" required></div>
+            <div class="input-group"><label for="ev-meeting">Ponto de encontro (local público)</label>
+                <input id="ev-meeting" type="text" maxlength="200"></div>
+            <div class="input-group"><label for="ev-distance">Distância (km)</label>
+                <input id="ev-distance" type="number" min="0" step="0.1"></div>
+            <div class="input-group"><label for="ev-starts">Data e horário</label>
+                <input id="ev-starts" type="datetime-local" required></div>
+            <div class="input-group"><label for="ev-max">Vagas</label>
+                <input id="ev-max" type="number" min="1" value="10" required></div>
+            <p class="form-error" id="create-error" role="alert"></p>
+            <button class="btn btn-primary" id="ev-submit" type="submit">Publicar</button>
+        </form>
+    </div>
+
+    <!-- MODAL: CRIAR / EDITAR COMUNIDADE -->
+    <div id="modal-community" class="modal-overlay">
+        <form class="modal-content" onsubmit="return submitCommunity(event)">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-community')"></i>
+            <h2 id="cm-heading" style="margin-bottom: 20px;">Criar comunidade</h2>
+            <div class="input-group"><label for="cm-name">Nome</label>
+                <input id="cm-name" type="text" maxlength="80" required></div>
+            <div class="input-group"><label for="cm-desc">Descrição</label>
+                <textarea id="cm-desc" rows="3" maxlength="1000"></textarea></div>
+            <div class="input-group"><label for="cm-cover">Imagem de capa (JPG, PNG ou WEBP, até 5 MB)</label>
+                <input id="cm-cover" type="file" accept="image/png,image/jpeg,image/webp"></div>
+            <p class="form-error" id="community-error" role="alert"></p>
+            <button class="btn btn-primary" type="submit">Salvar</button>
+        </form>
+    </div>
+
+    <!-- MODAL: CRIAR / EDITAR DESAFIO -->
+    <div id="modal-challenge" class="modal-overlay">
+        <form class="modal-content" onsubmit="return submitChallenge(event)">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-challenge')"></i>
+            <h2 id="ch-heading" style="margin-bottom: 20px;">Novo desafio</h2>
+            <div class="input-group"><label for="ch-name">Nome do desafio</label>
+                <input id="ch-name" type="text" maxlength="120" required></div>
+            <div class="input-group"><label for="ch-desc">Descrição</label>
+                <textarea id="ch-desc" rows="3" maxlength="1000"></textarea></div>
+            <div class="input-group"><label for="ch-metric">Tipo de meta</label>
+                <select id="ch-metric">
+                    <option value="distance_km">Distância (quilômetros)</option>
+                    <option value="activity_count">Quantidade de atividades</option>
+                    <option value="hours">Tempo (horas)</option>
+                </select></div>
+            <div class="input-group"><label for="ch-goal">Meta</label>
+                <input id="ch-goal" type="number" min="0.01" step="0.01" required></div>
+            <div class="input-group"><label for="ch-start">Data de início</label>
+                <input id="ch-start" type="date" required></div>
+            <div class="input-group"><label for="ch-end">Data de encerramento</label>
+                <input id="ch-end" type="date" required></div>
+            <p class="muted small" id="ch-suggest-hint" style="display:none;margin-bottom:10px;">Sua sugestão será enviada
+                ao líder da comunidade, que pode aprová-la ou recusá-la.</p>
+            <p class="form-error" id="challenge-error" role="alert"></p>
+            <button class="btn btn-primary" id="ch-submit" type="submit">Salvar</button>
+        </form>
+    </div>
+
+    <!-- MODAL: DETALHES DO DESAFIO -->
+    <div id="modal-challenge-detail" class="modal-overlay">
+        <div class="modal-content" id="chd-content">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-challenge-detail')"></i>
+            <div id="chd-body"></div>
         </div>
     </div>
 
-    <!-- Importando seus Services -->
-    <script src="./Services/navigationService.js"></script>
-    <script src="./Services/authService.js"></script>
+    <!-- MODAL: PERFIL DE UM MEMBRO -->
+    <div id="modal-member" class="modal-overlay">
+        <div class="modal-content" style="max-width:360px;text-align:center;">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-member')"></i>
+            <div id="mm-body"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: CONVIDAR AMIGOS -->
+    <div id="modal-invite" class="modal-overlay">
+        <div class="modal-content">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-invite')"></i>
+            <h2 style="margin-bottom:6px;">Convidar amigos</h2>
+            <p class="muted small" style="margin-bottom:12px;">O convite apenas avisa seu amigo: a inscrição continua sendo
+                feita por ele.</p>
+            <div id="invite-list" class="member-list"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: INFORMAÇÕES DA ATIVIDADE (a partir do chat) -->
+    <div id="modal-activity-info" class="modal-overlay">
+        <div class="modal-content">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-activity-info')"></i>
+            <div id="ai-body"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: NOTIFICAÇÕES -->
+    <div id="modal-notifications" class="modal-overlay">
+        <div class="modal-content">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-notifications')"></i>
+            <div class="btn-row" style="justify-content:space-between;align-items:center;margin:6px 28px 12px 0;">
+                <h2>Notificações</h2>
+                <button id="notif-read-all" class="link-btn" type="button">Marcar todas como lidas</button>
+            </div>
+            <div id="notif-list"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: RECUSAR SUGESTÃO -->
+    <div id="modal-reject" class="modal-overlay">
+        <form class="modal-content" id="reject-form">
+            <i class="fas fa-times close-modal" onclick="closeModal('modal-reject')"></i>
+            <h2 style="margin-bottom:12px;">Recusar sugestão</h2>
+            <div class="input-group"><label for="reject-reason">Motivo (opcional)</label>
+                <textarea id="reject-reason" rows="3" maxlength="300"></textarea></div>
+            <p class="form-error" id="reject-error" role="alert"></p>
+            <button class="btn btn-primary btn-danger" type="submit">Recusar</button>
+        </form>
+    </div>
+
+    <button id="notif-bell" class="notif-bell" type="button" aria-label="Notificações" style="display:none;">
+        <i class="fas fa-bell"></i><span id="notif-badge" class="notif-badge" style="display:none;">0</span>
+    </button>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
     <script src="{% static 'script.js' %}"></script>
+    <script src="{% static 'communities.js' %}"></script>
+    <script src="{% static 'chat.js' %}"></script>
+    <script src="{% static 'social.js' %}"></script>
 </body>
 
 </html>

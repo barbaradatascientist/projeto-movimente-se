@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from trails.models import Enrollment, TrackRecord, Trail
+from trails.models import ActivityType, Enrollment, TrackRecord, Trail
 
 User = get_user_model()
 
@@ -17,6 +17,7 @@ def make_trail(owner, **kwargs):
         'name': 'Pico do Itacolomi',
         'description': 'Subida com vista para Ouro Preto',
         'difficulty': Trail.Difficulty.MODERATE,
+        'activity_type': ActivityType.objects.get(slug='trilha'),
         'city': 'Ouro Preto',
         'state': 'MG',
         'starts_at': timezone.now() + timedelta(days=7),
@@ -32,7 +33,7 @@ def make_trail(owner, **kwargs):
 class BaseTrailTest(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user('guia', password='senha-forte-123')
-        self.user = User.objects.create_user('ana', password='senha-forte-123')
+        self.user = User.objects.create_user('ana', password='senha-forte-123', first_name='Ana')
         self.other = User.objects.create_user('beto', password='senha-forte-123')
         self.list_url = reverse('trails:list-create')
 
@@ -50,6 +51,7 @@ class CreateTrailTests(BaseTrailTest):
     def payload(self, **overrides):
         data = {
             'name': 'Serra do Cipó',
+            'activity_type': 'trilha',
             'difficulty': 'facil',
             'city': 'Santana do Riacho',
             'state': 'mg',
@@ -201,11 +203,76 @@ class DetailTrailTests(BaseTrailTest):
         self.client.force_authenticate(self.user)
         res = self.client.get(self.detail_url(trail))
         self.assertTrue(res.data['is_enrolled'])
-        self.assertEqual([p['username'] for p in res.data['participants']], ['ana'])
+        # Participante comum não vê a lista de inscritos.
+        self.assertEqual(res.data['participants'], [])
+        self.client.force_authenticate(self.owner)
+        res = self.client.get(self.detail_url(trail))
+        self.assertTrue(res.data['is_guide'])
+        self.assertEqual([p['name'] for p in res.data['participants']], ['Ana'])
 
     def test_detalhe_inexistente_404(self):
         res = self.client.get(reverse('trails:detail', args=[999]))
         self.assertEqual(res.status_code, 404)
+
+
+class EditDeleteTrailTests(BaseTrailTest):
+    def test_guia_edita_a_propria_trilha(self):
+        trail = make_trail(self.owner)
+        self.client.force_authenticate(self.owner)
+        res = self.client.patch(self.detail_url(trail), {'name': 'Novo nome'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        trail.refresh_from_db()
+        self.assertEqual(trail.name, 'Novo nome')
+
+    def test_outro_usuario_nao_edita_nem_exclui(self):
+        trail = make_trail(self.owner)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.patch(self.detail_url(trail), {'name': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.delete(self.detail_url(trail)).status_code, 403)
+        self.assertTrue(Trail.objects.filter(pk=trail.pk).exists())
+
+    def test_sem_login_nao_edita(self):
+        trail = make_trail(self.owner)
+        res = self.client.patch(self.detail_url(trail), {'name': 'x'}, format='json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_guia_exclui(self):
+        trail = make_trail(self.owner)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.delete(self.detail_url(trail)).status_code, 204)
+        self.assertFalse(Trail.objects.filter(pk=trail.pk).exists())
+
+    def test_nao_reduz_vagas_abaixo_dos_inscritos(self):
+        trail = make_trail(self.owner)
+        Enrollment.objects.create(trail=trail, user=self.user)
+        Enrollment.objects.create(trail=trail, user=self.other)
+        self.client.force_authenticate(self.owner)
+        res = self.client.patch(self.detail_url(trail), {'max_participants': 1}, format='json')
+        self.assertEqual(res.status_code, 400)
+
+
+class MyListsTests(BaseTrailTest):
+    def test_minhas_inscricoes(self):
+        trail = make_trail(self.owner)
+        Enrollment.objects.create(trail=trail, user=self.user)
+        self.client.force_authenticate(self.user)
+        res = self.client.get(reverse('trails:my-enrollments'))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data['count'], 1)
+        self.assertEqual(res.data['results'][0]['trail']['id'], trail.pk)
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(reverse('trails:my-enrollments')).data['count'], 0)
+
+    def test_minhas_trilhas(self):
+        make_trail(self.owner)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(reverse('trails:my-trails')).data['count'], 1)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get(reverse('trails:my-trails')).data['count'], 0)
+
+    def test_listas_exigem_login(self):
+        self.assertEqual(self.client.get(reverse('trails:my-trails')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('trails:my-enrollments')).status_code, 403)
 
 
 class EnrollTests(BaseTrailTest):
