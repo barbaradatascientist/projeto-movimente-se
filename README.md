@@ -2,7 +2,7 @@
 
 Plataforma de atividades físicas gratuitas ao ar livre: guias publicam atividades (trilhas, caminhadas etc.) em locais públicos e outras pessoas se inscrevem. Projeto de extensão com backend em **Python / Django REST Framework** e banco **SQLite**.
 
-O frontend (HTML/CSS/JS) é servido pelo próprio Django e conversa com a API em `/api/`.
+O frontend (HTML/CSS/JS) é servido pelo Django e conversa com a API em `/api/`.
 
 Funcionalidades: cadastro/login com foto de perfil; atividades por tipo (públicas ou exclusivas de comunidade) com filtros por estado, cidade e tipo, inscrição e chat em grupo; comunidades (líder, moderadores e membros) com feed, desafios coletivos (progresso registrado por publicações) e sugestões de desafio aprovadas pelo líder; amizades, convites para atividades, chat individual e notificações.
 
