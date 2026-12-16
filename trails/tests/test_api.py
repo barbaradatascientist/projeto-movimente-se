@@ -7,7 +7,8 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from trails.models import ActivityType, Enrollment, TrackRecord, Trail
+
+from trails.models import Enrollment, TrackRecord, Trail
 
 User = get_user_model()
 
