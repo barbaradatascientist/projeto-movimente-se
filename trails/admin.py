@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Enrollment, TrackRecord, Trail
+from .models import ActivityType, Enrollment, TrackRecord, Trail
 
 
 class EnrollmentInline(admin.TabularInline):
@@ -26,3 +26,10 @@ class EnrollmentAdmin(admin.ModelAdmin):
 @admin.register(TrackRecord)
 class TrackRecordAdmin(admin.ModelAdmin):
     list_display = ['trail', 'user', 'distance_km', 'created_at']
+
+
+@admin.register(ActivityType)
+class ActivityTypeAdmin(admin.ModelAdmin):
+    list_display = ['name', 'slug', 'order', 'is_other', 'active']
+    list_editable = ['order', 'active']
+    prepopulated_fields = {'slug': ('name',)}

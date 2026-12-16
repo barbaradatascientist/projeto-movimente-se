@@ -4,11 +4,22 @@ As views só recebem a requisição e devolvem a resposta; tudo o que é regra
 (vagas, datas, quem pode o quê) fica aqui, para ser fácil de testar e reaproveitar.
 """
 import math
+from datetime import timedelta
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
-from .models import Enrollment, TrackRecord, Trail
+from communities.models import Membership
+from friends import services as friends
+from notifications import services as notifications
+from notifications.models import Notification
+
+from .models import ActivityInvitation, Enrollment, TrackRecord, Trail
+
+# O chat da atividade fecha sozinho este tempo depois do início (ou antes, se o organizador
+# marcar como realizada/cancelada).
+CHAT_OPEN_HOURS_AFTER_START = 24
 
 
 class BusinessRuleError(Exception):
@@ -18,6 +29,16 @@ class BusinessRuleError(Exception):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+
+
+def visible_trails(user):
+    """Atividades que o usuário pode ver: públicas, as das suas comunidades e as que ele criou."""
+    if not user or not user.is_authenticated:
+        return Trail.objects.filter(visibility=Trail.Visibility.PUBLIC)
+    member = Membership.objects.filter(community=OuterRef('community_id'), user=user)
+    return Trail.objects.annotate(_is_member=Exists(member)).filter(
+        Q(visibility=Trail.Visibility.PUBLIC) | Q(_is_member=True) | Q(created_by=user)
+    )
 
 
 def active_enrollments_count(trail):
@@ -36,6 +57,8 @@ def enroll(trail, user):
     # Trava a linha da trilha para duas inscrições simultâneas não estourarem as vagas.
     trail = Trail.objects.select_for_update().get(pk=trail.pk)
 
+    if trail.status != Trail.Status.ACTIVE:
+        raise BusinessRuleError('Esta atividade foi cancelada ou já foi encerrada.')
     if trail.starts_at <= timezone.now():
         raise BusinessRuleError('Esta trilha já começou ou já aconteceu.')
 
@@ -118,3 +141,101 @@ def create_track(trail, user, points):
         started_at=min(timestamps) if timestamps else None,
         finished_at=max(timestamps) if timestamps else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Status da atividade e chat
+# ---------------------------------------------------------------------------
+def mark_done(trail):
+    """O organizador marca a atividade como realizada (só depois que ela começou)."""
+    if trail.status != Trail.Status.ACTIVE:
+        raise BusinessRuleError('Esta atividade já foi encerrada ou cancelada.', status_code=409)
+    if trail.starts_at > timezone.now():
+        raise BusinessRuleError('A atividade só pode ser marcada como realizada depois que começar.')
+    trail.status = Trail.Status.DONE
+    trail.save(update_fields=['status', 'updated_at'])
+    return trail
+
+
+def cancel_trail(trail):
+    if trail.status != Trail.Status.ACTIVE:
+        raise BusinessRuleError('Esta atividade já foi encerrada ou cancelada.', status_code=409)
+    trail.status = Trail.Status.CANCELLED
+    trail.save(update_fields=['status', 'updated_at'])
+    return trail
+
+
+def chat_closed_reason(trail):
+    """None se o chat está aberto; senão 'cancelada', 'realizada' ou 'encerrada' (tempo esgotado)."""
+    if trail.status == Trail.Status.CANCELLED:
+        return 'cancelada'
+    if trail.status == Trail.Status.DONE:
+        return 'realizada'
+    if timezone.now() >= trail.starts_at + timedelta(hours=CHAT_OPEN_HOURS_AFTER_START):
+        return 'encerrada'
+    return None
+
+
+def can_access_chat(user, trail):
+    """Organizador, ou inscrito ativo que ainda pode ver a atividade (membro, se for exclusiva)."""
+    if not visible_trails(user).filter(pk=trail.pk).exists():
+        return False
+    return trail.created_by_id == user.id or is_enrolled(trail, user)
+
+
+def chat_participants(trail):
+    """Organizador + inscritos ativos (usuários)."""
+    from django.contrib.auth import get_user_model
+    ids = set(trail.enrollments.filter(status=Enrollment.Status.ACTIVE).values_list('user_id', flat=True))
+    ids.add(trail.created_by_id)
+    return get_user_model().objects.filter(id__in=ids).select_related('profile')
+
+
+# ---------------------------------------------------------------------------
+# Convites
+# ---------------------------------------------------------------------------
+def _invite_block_reason(trail, inviter, friend, community_member_ids):
+    """Por que `friend` não pode ser convidado (None se pode)."""
+    if friend.id == trail.created_by_id:
+        return 'É o organizador.'
+    if is_enrolled(trail, friend):
+        return 'Já está inscrito.'
+    if trail.visibility == Trail.Visibility.COMMUNITY and friend.id not in community_member_ids:
+        return 'Não é membro da comunidade.'
+    if ActivityInvitation.objects.filter(trail=trail, inviter=inviter, invitee=friend).exists():
+        return 'Já convidado.'
+    return None
+
+
+def invitable_friends(trail, user):
+    """Amigos do usuário com a informação de quem pode (ou não) ser convidado."""
+    members = set()
+    if trail.community_id:
+        members = set(Membership.objects.filter(community_id=trail.community_id).values_list('user_id', flat=True))
+    rows = []
+    for friend in friends.friends_of(user):
+        reason = _invite_block_reason(trail, user, friend, members)
+        rows.append((friend, reason))
+    return rows
+
+
+def invite_friend(trail, inviter, invitee_id):
+    if trail.status != Trail.Status.ACTIVE or trail.starts_at <= timezone.now():
+        raise BusinessRuleError('Só é possível convidar para atividades ativas que ainda não começaram.')
+    rows = {f.id: reason for f, reason in invitable_friends(trail, inviter)}
+    if invitee_id not in rows:
+        raise BusinessRuleError('Você só pode convidar pessoas que são suas amigas.', status_code=403)
+    reason = rows[invitee_id]
+    if reason == 'Já convidado.' or reason == 'Já está inscrito.':
+        raise BusinessRuleError(reason, status_code=409)
+    if reason:
+        raise BusinessRuleError(reason, status_code=403)
+    try:
+        with transaction.atomic():
+            invitation = ActivityInvitation.objects.create(trail=trail, inviter=inviter, invitee_id=invitee_id)
+    except IntegrityError:
+        raise BusinessRuleError('Já convidado.', status_code=409)
+    notifications.notify(
+        invitation.invitee, Notification.Kind.ACTIVITY_INVITE, f'invite:{trail.id}:{invitee_id}',
+        actor=inviter, data={'trail_id': trail.id, 'trail_name': trail.name})
+    return invitation
