@@ -1,0 +1,38 @@
+# Entendimento do Projeto — Movimente-se
+
+## 1. Qual é o problema?
+- Barreira financeira: muitas pessoas não têm condições de pagar academia.
+- Falta de companhia: a ausência de um grupo ou parceiro dificulta manter a prática regular de exercícios.
+- Subutilização de espaços públicos: parques, praças e áreas abertas poderiam ser mais ocupados para esportes e lazer gratuito.
+
+## 2. Qual é a nossa proposta?
+O **Movimente-se** é uma plataforma web de extensão (IFMG - Ibirité) que incentiva a prática gratuita de atividades físicas em grupo em espaços públicos.
+- Guias publicam atividades (trilhas, caminhadas, ciclismo, corrida, vôlei, futebol, basquete, yoga, academia ao ar livre etc.) com data, local, dificuldade e número de vagas.
+- Outras pessoas filtram, se inscrevem e participam em grupo.
+- Para manter o engajamento, o sistema conta com comunidades (feed, papéis de líder/moderador/membro e desafios coletivos), sistema de amizades, convites, chat individual, chat em grupo por atividade e notificações.
+
+## 3. Como funciona por baixo dos panos (Arquitetura)?
+- **Backend:** Python com Django REST Framework e banco de dados SQLite.
+- **Frontend:** HTML, CSS e JavaScript puro, servido pelo próprio Django (sem precisar de servidor separado).
+- **Autenticação:** Cookie de sessão + validação de token CSRF (`SessionAuthentication`), já que frontend e backend estão na mesma origem.
+- **Mídia:** Uploads de fotos salvos localmente na pasta `media/` (com validação real dos bytes da imagem via Pillow e nomes UUID aleatórios).
+
+## 4. Como o código está organizado (Apps do Django)?
+- `core`: entrega a interface web (SPA), arquivos estáticos e validação de imagens.
+- `users`: cadastro, login, perfil e proteção de privacidade (e-mail nunca é exposto para outros usuários).
+- `trails`: criação de atividades, visibilidade (pública ou exclusiva de comunidade), filtros combináveis, inscrição com proteção contra excesso de vagas e registro de trajeto GPS (cálculo de distância via fórmula de Haversine).
+- `communities`: gestão de comunidades, controle de acesso por papel (Líder, Moderador e Membro), feed com curtidas/comentários e motor de desafios coletivos (soma progresso automático de GPS/atividades + registros manuais via publicação).
+- `friends`: solicitações e vínculos de amizade (par ordenado no banco para evitar duplicidade) e busca segura de usuários.
+- `chat`: conversas privadas entre amigos/membros e chat em grupo das atividades (com leitura incremental via `?after=`).
+- `notifications`: central de avisos com deduplicação, agregação de mensagens repetidas e roteamento direto para a tela correta no frontend.
+
+## 5. Principais cuidados de engenharia e segurança
+- **Integridade no banco:** constraints que garantem líder único por comunidade, nome único sem diferenciar maiúsculas/minúsculas, par único de amizade e coerência entre visibilidade e comunidade da atividade.
+- **Concorrência e transações:** uso de `transaction.atomic()` e `select_for_update()` nas inscrições de atividades e na aprovação de sugestões de desafios para evitar condições de corrida (ex.: overbooking ou aprovação dupla).
+- **Prevenção de falhas comuns:** construção segura de elementos no frontend sem `innerHTML` (evita XSS), validação real de imagem no backend (evita arquivos falsos), comentários restritos a JSON (evita upload indevido) e ocultação de recursos privados retornando HTTP 404.
+
+## 6. Possíveis melhorias futuras
+- Validação de e-mail, recuperação de senha e opção de mostrar senha no login.
+- Envio de notificações também por e-mail.
+- Aba de suporte para relato de bugs e envio de sugestões.
+- Evolução de UI/UX: chat em tempo real (WebSockets) com status de leitura, registro de GPS direto pela interface e recursos de moderação/descoberta.
